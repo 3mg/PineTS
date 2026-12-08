@@ -53,3 +53,6 @@ export type {
     GitHubImportResolverConfig,
     ChainImportResolverConfig,
 } from './imports';
+
+// Read the actual declaration arguments (including the source title and execution flags).
+export { scanDeclaration } from './Indicator/scanDeclaration';

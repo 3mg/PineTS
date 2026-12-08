@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 LuxAlgo
+import { closeBrokerNamespace, type CloseBroker } from './namespaces/strategy/host';
 import { IProvider, ISymbolInfo } from './marketData/IProvider';
 import { BaseProvider } from './marketData/BaseProvider';
 import { Context } from './Context.class';
@@ -449,6 +450,34 @@ export class PineTS {
         } else {
             return this._runComplete(ind, periods, sourceMode);
         }
+    }
+
+    /** Consume closed candles once in increasing exchange time with native Pine series state. */
+    public static async closedBars(indicator: Indicator, ticker: string, timeframe: string, broker?: CloseBroker) {
+        const engine = new PineTS([], ticker, timeframe);
+        const context = await engine.run(indicator);
+        if (indicator.getDeclarationType() === 'strategy' && !broker) throw Error('Closed-bar strategy requires a broker');
+        if (broker) context.pine.strategy = closeBrokerNamespace(context.pine.strategy, broker);
+        let busy = false, failed = false;
+        return {
+            async append(bar: OHLC & {volume: number; openTime: number; closeTime: number}) {
+                if (busy || failed) throw Error('Closed-bar session busy or failed');
+                if (![bar.openTime,bar.closeTime,bar.open,bar.high,bar.low,bar.close,bar.volume].every(Number.isFinite)
+                    || bar.closeTime < bar.openTime || bar.volume < 0
+                    || bar.high < Math.max(bar.open, bar.close) || bar.low > Math.min(bar.open, bar.close)
+                    || bar.openTime < (engine.closeTime.at(-1) ?? -Infinity) || bar.openTime <= (engine.openTime.at(-1) ?? -Infinity))
+                    throw Error('Invalid or out-of-order closed candle');
+                busy = true;
+                try {
+                    const index = engine.data.length;
+                    engine._appendCandle(bar);
+                    context.length = context._realtimeFromIdx = index + 1;
+                    await engine._executeIterations(context, context.transpiledFn as Function, index, index + 1);
+                    return context.plots;
+                } catch (error) { failed = true; throw error; }
+                finally { busy = false; }
+            }
+        };
     }
 
     /**
