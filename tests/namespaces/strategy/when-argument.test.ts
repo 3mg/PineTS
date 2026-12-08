@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { PineTS, Indicator } from '../../../src';
 
-function run(body: string, n = 10) {
+function run(body: string, n = 10, version = 5) {
     // Rising bars: open below close, so a long filled at a bar's open is in profit by its close.
     const bars = Array.from({ length: n }, (_, i) => {
         const c = 100 + i;
@@ -30,7 +30,7 @@ function run(body: string, n = 10) {
         description: 'X',
     };
     const provider = { configure() {}, getSymbolInfo: async () => sym, getMarketData: async () => bars };
-    const src = `//@version=5
+    const src = `//@version=${version}
 strategy("when", initial_capital = 100000, default_qty_type = strategy.fixed, default_qty_value = 1)
 ${body}`;
     return new PineTS(provider, 'TEST:X', '60', bars.length, undefined, bars[bars.length - 1].closeTime)
@@ -94,6 +94,20 @@ strategy.close_all(when = bar_index == 3)`);
         expect(pending(await run(entry + `strategy.cancel("L", when = bar_index == 3)`), 'L').length).toBe(0);
         expect(pending(await run(entry + `strategy.cancel_all(when = false)`), 'L').length).toBe(1);
         expect(pending(await run(entry + `strategy.cancel_all(when = bar_index == 3)`), 'L').length).toBe(0);
+    });
+
+    it.each(['strategy.cancel("L",', 'strategy.cancel_all('])('honours positional v5 conditions on %s', async (command) => {
+        const entry = `if bar_index == 0
+    strategy.entry("L", strategy.long, limit = 1)
+`;
+        for (const condition of ['false', 'bool(na)', 'bar_index == -1']) {
+            expect(pending(await run(entry + command + condition + ')'), 'L'), condition).toHaveLength(1);
+        }
+        expect(pending(await run(entry + command + 'bar_index == 3)'), 'L')).toHaveLength(0);
+    });
+
+    it.each(['strategy.cancel("L", false)', 'strategy.cancel_all(when = false)'])('rejects a v5 cancellation condition in v6: %s', async (call) => {
+        await expect(run(call, 2, 6)).rejects.toThrow(/when.*Pine v6/);
     });
 
     it('a false when keeps the order already placed under the same id', async () => {

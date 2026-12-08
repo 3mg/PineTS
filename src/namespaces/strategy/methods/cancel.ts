@@ -8,13 +8,10 @@ import { argValue, whenBlocks } from '../utils';
 /**
  * Cancel pending orders by id.
  *
- * Pine signature: strategy.cancel(id, immediately) → void
- * Removes only PENDING orders whose `id` matches. Filled orders are untouched.
- * `immediately` is reserved (no-op for now — applies to broker-level behavior
- * not modeled here).
+ * Pine v5 accepts an optional condition as the second argument.
  */
-const CANCEL_SIGNATURES = [['id', 'immediately']];
-const CANCEL_ARGS_TYPES = { id: 'string', immediately: 'boolean' };
+const CANCEL_SIGNATURES = [['id', 'when']];
+const CANCEL_ARGS_TYPES = { id: 'string', when: 'series' };
 
 export function cancel(context: any) {
     return (...args: any[]) => {
@@ -22,6 +19,7 @@ export function cancel(context: any) {
             throw new Error('strategy.cancel() called before strategy() declaration');
         }
         const parsed = parseArgsForPineParams<any>(args, CANCEL_SIGNATURES, CANCEL_ARGS_TYPES);
+        if (parsed.when !== undefined && context.pineVersion >= 6) throw new Error('strategy.cancel(): when was removed in Pine v6');
         if (whenBlocks(parsed)) return;
         const targetId = argValue(parsed.id);
         if (targetId === undefined || targetId === null) return;
