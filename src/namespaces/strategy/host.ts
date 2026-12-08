@@ -6,6 +6,8 @@ import { parseStrategyOptions } from './utils';
 export type MarketIntent = {kind: 'entry'; id: string; direction: 'long' | 'short'; quantity?: number} | {kind: 'close'; id: string};
 export interface CloseBroker {
     positionSize(): number;
+    account?(): {initialCapital: number; equity: number; cash: number; freeCash: number};
+    order?(id: string): {status:'Accepted'|'PartiallyFilled'|'Filled'|'Cancelled'|'Rejected'; filled:number; remaining:number} | undefined;
     submit(intent: MarketIntent): void;
 }
 
@@ -25,6 +27,14 @@ function orderArgs(args: any[], names: string[]): Record<string, any> {
 
 /** Market intents only. No simulated position, balances or fills are created. */
 export function closeBrokerNamespace(original: any, broker: CloseBroker) {
+    function account() {
+        if (!broker.account) throw Error('External broker does not provide an account snapshot');
+        return broker.account();
+    }
+    function order(args: any[]) {
+        if (!broker.order) throw Error('External broker does not provide order updates');
+        return broker.order(orderArgs(args, ['id']).id);
+    }
     const methods = Object.assign(Object.create(null), {
         param: original.param, long: original.long, short: original.short,
         any: (...args: any[]) => {
@@ -36,6 +46,13 @@ export function closeBrokerNamespace(original: any, broker: CloseBroker) {
             }
         },
         position_size: () => broker.positionSize(),
+        equity: () => account().equity,
+        initial_capital: () => account().initialCapital,
+        itd_cash_balance: () => account().cash,
+        itd_free_cash: () => account().freeCash,
+        itd_order_status: (...args: any[]) => order(args)?.status ?? 'None',
+        itd_order_filled: (...args: any[]) => order(args)?.filled ?? 0,
+        itd_order_remaining: (...args: any[]) => order(args)?.remaining ?? 0,
         entry: (...args: any[]) => {
             const {id,direction,qty} = orderArgs(args, ['id','direction','qty']);
             if (!['long','short'].includes(direction) || (qty !== undefined && (!Number.isFinite(qty) || qty <= 0)))

@@ -29,3 +29,23 @@ it('refuses next-open or limit executions on a close-market broker', async()=>{
         expect(orders).toEqual([]);
     }
 });
+
+it('reads host funds and the latest update of the requested order at candle evaluation', async () => {
+    const script = new Indicator(`//@version=6
+strategy("Funds", process_orders_on_close=true)
+if strategy.itd_order_status("L") == "None" and strategy.equity == strategy.initial_capital and strategy.itd_cash_balance() == 100
+    strategy.entry("L", strategy.long, qty=math.floor(strategy.itd_free_cash() / close))
+if strategy.itd_order_status("L") == "Filled" and strategy.itd_order_filled("L") == 4 and strategy.itd_order_remaining("L") == 0
+    strategy.close("L")`);
+    let filled = false;
+    const intents: any[] = [];
+    const session = await PineTS.closedBars(script, 'QA', '1', {
+        positionSize: () => filled ? 4 : 0, submit: intent => intents.push(intent),
+        account: () => ({initialCapital: 100, cash: filled ? 0 : 100, equity: filled ? 104 : 100, freeCash: filled ? 0 : 100}),
+        order: id => id === 'L' && filled ? {status:'Filled', filled:4, remaining:0} : undefined
+    });
+    await session.append(bar(0, 25));
+    filled = true;
+    await session.append(bar(1, 26));
+    expect(intents).toEqual([{kind:'entry',id:'L',direction:'long',quantity:4},{kind:'close',id:'L'}]);
+});
