@@ -49,3 +49,14 @@ if strategy.itd_order_status("L") == "Filled" and strategy.itd_order_filled("L")
     await session.append(bar(1, 26));
     expect(intents).toEqual([{kind:'entry',id:'L',direction:'long',quantity:4},{kind:'close',id:'L'}]);
 });
+it('accepts default next-open timing only when the host can schedule the emitted intention', async () => {
+    const script = new Indicator('//@version=5\nstrategy("default timing")\nstrategy.entry("L",strategy.long,comment="long")');
+    const intents = [];
+    const session = await PineTS.closedBars(script,'QA','1',{
+        marketTiming:'next-open',positionSize:()=>0,submit:intent=>intents.push(intent),
+    });
+    await session.append(bar(0,12));
+    expect(intents).toEqual([{kind:'entry',id:'L',direction:'long',quantity:undefined,comment:'long'}]);
+    await expect(PineTS.closedBars(script,'QA','1',{positionSize:()=>0,submit:()=>{}})
+        .then(s=>s.append(bar(0,12)))).rejects.toThrow(/process_orders_on_close/);
+});

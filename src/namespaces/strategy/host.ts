@@ -3,21 +3,22 @@ import { Series } from '../../Series';
 import { extractCallsiteId, isNamedArgsBag } from '../utils';
 import { parseStrategyOptions } from './utils';
 
-export type MarketIntent = {kind: 'entry'; id: string; direction: 'long' | 'short'; quantity?: number} | {kind: 'close'; id: string};
+export type MarketIntent = ({kind: 'entry'; id: string; direction: 'long' | 'short'; quantity?: number} | {kind: 'close'; id: string}) & {comment?:string};
 export interface CloseBroker {
+    marketTiming?: 'close' | 'next-open';
     positionSize(): number;
     account?(): {initialCapital: number; equity: number; cash: number; freeCash: number};
     order?(id: string): {status:'Accepted'|'PartiallyFilled'|'Filled'|'Cancelled'|'Rejected'; filled:number; remaining:number} | undefined;
     submit(intent: MarketIntent): void;
 }
 
-function orderArgs(args: any[], names: string[]): Record<string, any> {
+function orderArgs(args: any[], names: string[], namedOnly: string[] = []): Record<string, any> {
     extractCallsiteId(args);
     const result: Record<string, any> = Object.create(null);
     for (const [index, arg] of args.entries()) {
         const fields = isNamedArgsBag(arg) ? Object.entries(arg) : [[names[index], arg]];
         for (const [key, value] of fields) {
-            if (!names.includes(key) || Object.hasOwn(result, key)) throw Error('Unsupported external broker order argument: ' + key);
+            if ((!names.includes(key) && !(isNamedArgsBag(arg) && namedOnly.includes(key))) || Object.hasOwn(result, key)) throw Error('Unsupported external broker order argument: ' + key);
             result[key] = value instanceof Series ? value.get(0) : value;
         }
     }
@@ -39,7 +40,9 @@ export function closeBrokerNamespace(original: any, broker: CloseBroker) {
         param: original.param, long: original.long, short: original.short,
         any: (...args: any[]) => {
             const options = parseStrategyOptions(args);
-            if (options.process_orders_on_close !== true) throw Error('External close broker requires process_orders_on_close=true');
+            const onClose = broker.marketTiming !== 'next-open';
+            if ((options.process_orders_on_close === true) !== onClose)
+                throw Error('External broker requires process_orders_on_close=' + onClose);
             for (const key of Object.keys(options)) {
                 if (!['title','shorttitle','overlay','process_orders_on_close'].includes(key))
                     throw Error('Unsupported external broker strategy option: ' + key);
@@ -54,12 +57,15 @@ export function closeBrokerNamespace(original: any, broker: CloseBroker) {
         itd_order_filled: (...args: any[]) => order(args)?.filled ?? 0,
         itd_order_remaining: (...args: any[]) => order(args)?.remaining ?? 0,
         entry: (...args: any[]) => {
-            const {id,direction,qty} = orderArgs(args, ['id','direction','qty']);
+            const {id,direction,qty,comment} = orderArgs(args, ['id','direction','qty'], ['comment']);
             if (!['long','short'].includes(direction) || (qty !== undefined && (!Number.isFinite(qty) || qty <= 0)))
                 throw Error('Invalid external broker entry');
-            broker.submit({kind:'entry',id,direction,quantity:qty});
+            broker.submit({kind:'entry',id,direction,quantity:qty,...(comment !== undefined && {comment})});
         },
-        close: (...args: any[]) => broker.submit({kind:'close',id:orderArgs(args,['id']).id})
+        close: (...args: any[]) => {
+            const {id,comment} = orderArgs(args, ['id'], ['comment']);
+            broker.submit({kind:'close',id,...(comment !== undefined && {comment})});
+        }
     });
     return new Proxy(methods, {get(target, key) {
         if (typeof key !== 'string') return undefined;
