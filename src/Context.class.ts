@@ -169,6 +169,7 @@ export class Context {
     public tickerId: string;
     public timeframe: string = '';
     /** `//@version=` of the running Pine Script source; null for PineTS syntax. */
+    public matchedHost?: import('./namespaces/strategy/matched').MatchedHost;
     public pineVersion: number | null = null;
     /** Trust decision from the primary run, inherited by secondary requests. */
     public sourceMode: SourceMode = 'nativePine';

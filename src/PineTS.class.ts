@@ -1,3 +1,4 @@
+import { confirmMatchedLegs, type MatchedHost } from './namespaces/strategy/matched';
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 LuxAlgo
 import { closeBrokerNamespace, type CloseBroker } from './namespaces/strategy/host';
@@ -458,6 +459,34 @@ export class PineTS {
         const context = await engine.run(indicator);
         if (indicator.getDeclarationType() === 'strategy' && !broker) throw Error('Closed-bar strategy requires a broker');
         if (broker) context.pine.strategy = closeBrokerNamespace(context.pine.strategy, broker);
+        return engine.closedBarAppender(context);
+    }
+
+    /** Same OHLC matcher as batch PineTS, with confirmed virtual-broker fills at script boundaries. */
+    public static async matchedBars(indicator: Indicator, info: ISymbolInfo, timeframe: string, confirm: MatchedHost['confirm']) {
+        if (indicator.getDeclarationType() !== 'strategy' || !info.ticker || !(info.mintick > 0) || !(info.mincontract > 0))
+            throw Error('Conditional Pine execution requires strategy and instrument terms');
+        const engine = new PineTS([], info.ticker, timeframe);
+        await engine.ready();
+        engine._syminfo = info;
+        const context = await engine.run(indicator);
+        context.matchedHost = { confirm, legs: [] };
+        const stream = engine.closedBarAppender(context);
+        return {
+            append: stream.append,
+            discardWarmupOrders() { if (context.strategy) context.strategy.pending_orders = []; },
+            position() { return context.strategy?.position_size ?? 0; },
+            pending() {
+                return (context.strategy?.pending_orders ?? []).filter(o => o.status === 'pending').map(o => ({
+                    id: o.id, direction: o.direction, type: o.type, quantity: o.qty, limit: o.limit, stop: o.stop,
+                    group: o.oca_name, oca: o.oca_type, bar: engine.closeTime[o.bar],
+                }));
+            }
+        };
+    }
+
+    private closedBarAppender(context: Context) {
+        const engine = this;
         let busy = false, failed = false;
         return {
             async append(bar: OHLC & {volume: number; openTime: number; closeTime: number}) {
@@ -1512,6 +1541,7 @@ export class PineTS {
                 beginStrategyBar(context);
                 riskStartBar(context);
                 applyPendingCloseMarginCall(context);
+                if (context.matchedHost && context.strategy.config?.calc_on_order_fills) throw Error('Conditional host does not support intrabar script recalculation');
                 if (context.strategy.config?.calc_on_order_fills) await this._processBarWithOrderFills(context, transpiledFn, rawBar);
                 else processBarOrders(context);
                 // Latch max_drawdown / max_runup ONCE at the end of the bar so
@@ -1521,6 +1551,7 @@ export class PineTS {
                 if (rawBar) this._restoreRawBar(context, rawBar);
             }
 
+            if (context.matchedHost?.legs.length) await confirmMatchedLegs(context.matchedHost);
             const result = await transpiledFn(context);
 
             // Market orders placed on this bar that fill at its close
@@ -1537,6 +1568,7 @@ export class PineTS {
                 processOrdersOnClose(context);
                 if (rawBar) this._restoreRawBar(context, rawBar);
             }
+            if (context.matchedHost?.legs.length) await confirmMatchedLegs(context.matchedHost);
             renderBarAlerts(context);
 
             //collect results

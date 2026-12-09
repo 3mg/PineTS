@@ -1819,6 +1819,8 @@ export function openTrade(
         strategy.position_size = newSize;
     }
 
+    context.matchedHost?.legs.push({ id: entryId, kind: 'open', signedQuantity: trade.size,
+        price, position: newSize, phase: context._pathAt === 0 ? 'open' : 'intrabar' });
     updateMaxContractsHeld(strategy, context, trade.size, price);
 }
 
@@ -2132,6 +2134,8 @@ export function closePartialPosition(context: any, qtyToClose: number, exitPrice
     if (Math.abs(newSize) < 1e-9) newSize = 0;
 
     strategy.position_size = newSize;
+    if (newSize !== currentSize) context.matchedHost?.legs.push({ id: closeInfo?.exitId ?? 'close', kind: 'close',
+        signedQuantity: newSize - currentSize, price: exitPrice, position: newSize, phase: context._pathAt === 0 ? 'open' : 'intrabar' });
     updateMaxContractsHeld(strategy, context, newSize - currentSize, exitPrice, !closeInfo?.forced);
     // The P&L a reversal's closing leg books, for the risk check after the fill (see riskAfterFill).
     if (closeInfo?.isImplicitReversal) (strategy as any)._fillPnl = ((strategy as any)._fillPnl ?? 0) + (strategy.netprofit - netprofitBefore);
