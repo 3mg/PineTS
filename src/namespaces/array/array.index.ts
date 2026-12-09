@@ -7,6 +7,7 @@ export { PineArrayObject } from './PineArrayObject';
 import { PineArrayObject } from './PineArrayObject';
 import { withNamedArgs } from '../namedArgs';
 import { ARRAY_PARAMS } from '../collectionParams';
+import { __from_int } from './methods/__from_int';
 import { from } from './methods/from';
 import { new_fn } from './methods/new';
 import { new_bool } from './methods/new_bool';
@@ -20,7 +21,6 @@ import { new_linefill } from './methods/new_linefill';
 import { new_string } from './methods/new_string';
 import { new_table } from './methods/new_table';
 import { param } from './methods/param';
-import { __from_int } from './methods/__from_int';
 
 export class PineArray {
   [key: string]: any;
@@ -28,6 +28,7 @@ export class PineArray {
   constructor(private context: any) {
 
     // Install methods
+    this.__from_int = __from_int(context);
     this.abs = withNamedArgs((id: PineArrayObject, ...args: any[]) => id.abs(...args), ARRAY_PARAMS.abs);
     this.avg = withNamedArgs((id: PineArrayObject, ...args: any[]) => id.avg(...args), ARRAY_PARAMS.avg);
     this.binary_search = withNamedArgs((id: PineArrayObject, ...args: any[]) => id.binary_search(...args), ARRAY_PARAMS.binary_search);
@@ -84,7 +85,6 @@ export class PineArray {
     this.sum = withNamedArgs((id: PineArrayObject, ...args: any[]) => id.sum(...args), ARRAY_PARAMS.sum);
     this.unshift = withNamedArgs((id: PineArrayObject, ...args: any[]) => id.unshift(...args), ARRAY_PARAMS.unshift);
     this.variance = withNamedArgs((id: PineArrayObject, ...args: any[]) => id.variance(...args), ARRAY_PARAMS.variance);
-    this.__from_int = __from_int(context);
   }
 }
 

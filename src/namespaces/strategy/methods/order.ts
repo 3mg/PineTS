@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 LuxAlgo
 
-import { calculateOrderQty, parseDirection, sizingPrice, roundOrderLevel, brokerPrice, placeOrder, whenBlocks } from '../utils';
+import { usesPercentSize, calculateOrderQty, parseDirection, sizingPrice, roundOrderLevel, brokerPrice, placeOrder, whenBlocks } from '../utils';
 import { Order } from '../types';
 import { Series } from '../../../Series';
 import { parseArgsForPineParams } from '../../utils';
@@ -113,6 +113,7 @@ export function order(context: any) {
         const currentTime = Series.from(context.data.openTime).get(0);
 
         const orderObj: Order = {
+            _percentSized: usesPercentSize(context, qtyValue),
             id: idValue,
             direction: dir,
             qty: calculatedQty,

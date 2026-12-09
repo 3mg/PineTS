@@ -479,6 +479,7 @@ export class PineTS {
             pending() {
                 return (context.strategy?.pending_orders ?? []).filter(o => o.status === 'pending').map(o => ({
                     id: o.id, direction: o.direction, type: o.type, quantity: o.qty, limit: o.limit, stop: o.stop,
+                    ...(o.category === 'exit' ? {fromEntry: o.from_entry, quantityPercent: o.qty_percent} : {}),
                     group: o.oca_name, oca: o.oca_type, bar: engine.closeTime[o.bar],
                 }));
             }

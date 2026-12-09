@@ -104,6 +104,7 @@ export interface Trade {
  * (`limit`, `stop`, `oca_name`, `oca_type`), and snake_case for the rest.
  */
 export interface Order {
+    _percentSized?: boolean; // default equity allocation; explicit quantities use fill-price margin
     id: string;
     direction: number; // +1 long, -1 short
     qty: number; // unsigned
@@ -196,6 +197,7 @@ export interface Order {
  * also indexable for the per-trade getter equivalents.
  */
 export interface StrategyState {
+    lastPositionChangeBar?: number;
     config: StrategyConfig;
 
     // Trade collections (arrays — `.length` is the Pine count)

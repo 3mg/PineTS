@@ -70,7 +70,9 @@ export class Indicator {
     private _sourcePropArgs: Record<string, unknown> = {};
     private _explicitPropOverrides = new Set<string>(); // names the user wrote via .prop.X = ...
 
-    constructor(source: Function | string, inputs: Record<string, unknown> = {}) {
+    /** Pre-resolved, version-pinned dependency sources for offline hosts. */
+    constructor(source: Function | string, inputs: Record<string, unknown> = {}, libraries?: Readonly<Record<string, string>>) {
+        if (libraries) this._libraries = Object.freeze({ ...libraries });
         this.source = source;
         this.inputs = inputs;
 

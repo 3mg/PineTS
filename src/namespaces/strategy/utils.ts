@@ -207,6 +207,11 @@ export function computeHeldMargin(context: any, atPrice: number): number {
  * included when the order would take it (`withSlippage`: market and stop orders, not limits).
  * `signed`: a negative quantity (negative fill price) is kept, truncated toward zero, instead of 0.
  */
+export function usesPercentSize(context: any, specifiedQty: number | undefined): boolean {
+    const type = context.strategy.config.default_qty_type;
+    return specifiedQty == null && (typeof type === 'function' ? type() : type) === 'percent_of_equity';
+}
+
 export function calculateOrderQty(context: any, specifiedQty: number | undefined, direction: number, fillPrice: number, withSlippage = true, signed = false): number {
     const strategy: StrategyState = context.strategy;
 
@@ -1079,7 +1084,11 @@ function fillEntryOrder(context: any, order: Order, fillPrice: number, currentTi
             // 11,869.15 at the signal's close, 255 × 46.60 = 11,883.00 at the next open → no fill,
             // although the equity at that open was 11,912.50).
             const placement = (strategy as any)._placement;
-            const atPlacement = order.type === 'market' && context._pathAt === 0 && placement?.idx === context.idx ? placement : undefined;
+            const percentConditional = order.type !== 'market' && order._percentSized;
+            const sameBarFill = strategy.lastPositionChangeBar === context.idx;
+            const openedAtMarket = context._pathAt === 0 && (order.type === 'market' || percentConditional);
+            const restingBeforeFills = percentConditional && !sameBarFill;
+            const atPlacement = placement?.idx === context.idx && (openedAtMarket || restingBeforeFills) ? placement : undefined;
             let heldMarginRemaining = 0;
             if (oldSign === direction) {
                 heldMarginRemaining = computeHeldMargin(context, intrabar ? fillPrice : atPlacement ? atPlacement.price : markPrice);
@@ -1092,7 +1101,14 @@ function fillEntryOrder(context: any, order: Order, fillPrice: number, currentTi
             // then a margin call of 1 contract).
             const orphanedReversal = oldSize === 0 && order._isReversalEntry && !(order as any)._reversesPending && order.type !== 'market' && (order as any)._base_qty !== undefined;
             const checkedQty = orphanedReversal ? Math.min((order as any)._base_qty, newOpenQty) : newOpenQty;
-            const requiredMargin = computeRequiredMargin(checkedQty, fillPrice, marginPct, pointValue);
+            // Percent-sized resting entries are funded on the prior mark. A gap executes at
+            // the open. After another execution on this bar the account has changed:
+            // recheck the new leg against both the opening mark and the execution price.
+            let marginPrice = fillPrice;
+            if (percentConditional && intrabar && placement?.idx === context.idx) {
+                marginPrice = sameBarFill ? Math.max(markPrice, fillPrice) : placement.price;
+            }
+            const requiredMargin = computeRequiredMargin(checkedQty, marginPrice, marginPct, pointValue);
             // An entry sized to reverse the position the orders queued before it would open (its own
             // quantity b plus their s), filling while flat and too large for the account. Fitted on
             // TradingView probes (BTC at 83,952, quantities 1–3, capital 60,000–400,000), not
@@ -1616,6 +1632,17 @@ export function riskAfterFill(context: any, price: number): void {
             (st as any)._ordersTrip = price;
             return;
         }
+        // A stop/limit crossed between OHLC ticks trips the rule immediately, but its
+        // market liquidation fills at the next available path vertex (Greedy, BTCUSDC 1h).
+        const segment = context._excSeg;
+        const at = segment ? (context._pathAt - segment.offset) / segment.scale : context._pathAt;
+        if (at > 0 && at < 3 && !Number.isInteger(at)) {
+            const { open, high, low, close } = context.data;
+            const path = barPath(Series.from(open).get(0), Series.from(high).get(0), Series.from(low).get(0), Series.from(close).get(0));
+            const next = Math.ceil(at);
+            setFillAt(context, next);
+            return riskCloseOut(context, RISK_REASON.orders, path[next], 'day');
+        }
         return riskCloseOut(context, RISK_REASON.orders, price, 'day');
     }
     // The check after a reversal sees the equity before the P&L its closing leg booked (TV, BTCUSDT 1h,
@@ -1819,6 +1846,7 @@ export function openTrade(
         strategy.position_size = newSize;
     }
 
+    strategy.lastPositionChangeBar = context.idx;
     context.matchedHost?.legs.push({ id: entryId, kind: 'open', signedQuantity: trade.size,
         price, position: newSize, phase: context._pathAt === 0 ? 'open' : 'intrabar' });
     updateMaxContractsHeld(strategy, context, trade.size, price);
@@ -1844,7 +1872,9 @@ function executeOrder(context: any, order: Order, fillPrice: number, fillTime: n
         // the reversing order's id/comment become the EXIT id/comment of
         // the prior trade — that's TV behavior.
         const qtyToClose = Math.min(Math.abs(oldPosition), order.qty);
-        const remainingQty = order.qty - qtyToClose;
+        // Subtract in instrument units so an exact close after a partial liquidation
+        // cannot leave an untradeable floating-point reversal.
+        const remainingQty = floorQty(context, order.qty - qtyToClose);
         // True reversal: the SAME order both flattens the prior position
         // AND opens a new one in the opposite direction. For cash_per_order
         // commission, TV charges the order's flat fee ONCE, split between the
@@ -2134,6 +2164,7 @@ export function closePartialPosition(context: any, qtyToClose: number, exitPrice
     if (Math.abs(newSize) < 1e-9) newSize = 0;
 
     strategy.position_size = newSize;
+    if (newSize !== currentSize) strategy.lastPositionChangeBar = context.idx;
     if (newSize !== currentSize) context.matchedHost?.legs.push({ id: closeInfo?.exitId ?? 'close', kind: 'close',
         signedQuantity: newSize - currentSize, price: exitPrice, position: newSize, phase: context._pathAt === 0 ? 'open' : 'intrabar' });
     updateMaxContractsHeld(strategy, context, newSize - currentSize, exitPrice, !closeInfo?.forced);
