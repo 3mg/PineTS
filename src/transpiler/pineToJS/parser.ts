@@ -2181,7 +2181,9 @@ export class Parser {
             // Generic type parameters followed by call: array.new<float>(...)
             // Capture the generic type and, for known types, rewrite
             // array.new<float> → array.new_float (same for matrix, etc.)
-            if (this.match(TokenType.OPERATOR, '<')) {
+            if (this.match(TokenType.OPERATOR, '<') &&
+                expr.type === 'MemberExpression' && expr.property.name === 'new' &&
+                ['array', 'matrix', 'map'].includes(expr.object.name)) {
                 // Save position in case this isn't a generic
                 const saved = this.pos;
 
@@ -2221,32 +2223,23 @@ export class Parser {
                     }
                 }
 
-                // For known types, rewrite callee: array.new<float> → array.new_float
-                // Only for array/matrix (not map, which uses map.new<K,V> with two type params)
-                if (isGeneric && expr.type === 'MemberExpression'
-                    && expr.property.name === 'new'
-                    && (expr.object.name === 'array' || expr.object.name === 'matrix')
-                    && KNOWN_GENERIC_TYPES.has(genericType)) {
+                if (!isGeneric || !this.match(TokenType.LPAREN)) {
+                    this.pos = saved;
+                    break;
+                }
+                // Only array and matrix have dedicated new_TYPE methods.
+                if (expr.object.name !== 'map' && KNOWN_GENERIC_TYPES.has(genericType)) {
                     expr.property = new Identifier('new_' + genericType);
                 }
 
-                // If we successfully parsed generic and next is (, parse call
-                if (isGeneric && this.match(TokenType.LPAREN)) {
-                    const isMapNew = expr.type === 'MemberExpression' && expr.property.name === 'new' && expr.object.name === 'map';
-                    expr = this.parseCallExpression(expr);
-                    // map.new<K, string>(): a missing key reads as the na string, so the map
-                    // needs its value type at runtime.
-                    if (isMapNew && topLevelTypes.split(',')[1] === 'string' && expr.arguments.length === 0) {
-                        expr.arguments.push(new Literal('string'));
-                    }
-                    continue;
-                } else if (!isGeneric) {
-                    // Not a generic, break and let comparison operator handle it
-                    break;
-                } else {
-                    // Generic but no call - just continue
-                    continue;
+                const isMapNew = expr.object.name === 'map';
+                expr = this.parseCallExpression(expr);
+                // map.new<K, string>(): a missing key reads as the na string, so the map
+                // needs its value type at runtime.
+                if (isMapNew && topLevelTypes.split(',')[1] === 'string' && expr.arguments.length === 0) {
+                    expr.arguments.push(new Literal('string'));
                 }
+                continue;
             }
             // Call expression
             else if (this.match(TokenType.LPAREN)) {
