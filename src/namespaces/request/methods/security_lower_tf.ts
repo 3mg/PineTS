@@ -490,12 +490,12 @@ export function security_lower_tf(context: any) {
             }
         }
 
-        // Detect if expression is a tuple (each bar value is an array)
-        const isTuple = result.length > 0 && Array.isArray(result[0]);
+        // A chart bar with no children still returns one empty array per tuple member.
+        const shape = result.length > 0 ? result[0] : _expression;
 
-        if (isTuple) {
+        if (Array.isArray(shape)) {
             // Transpose: per-bar tuples [[o1,c1],[o2,c2],...] → per-element arrays [PAO([o1,o2,...]), PAO([c1,c2,...])]
-            const numElements = result[0].length;
+            const numElements = shape.length;
             const transposed = [];
             for (let e = 0; e < numElements; e++) {
                 const columnValues = result.map(barTuple => barTuple[e]);
