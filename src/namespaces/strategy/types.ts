@@ -157,7 +157,7 @@ export interface Order {
     _placed?: number;                // placement order of entries and exits (each call, see placeOrder)
     _priceLegsWin?: boolean;         // strategy.exit in Pine v5: limit / stop / trail_price override the tick legs
     _placedDir?: number;             // direction of the position open when the exit was placed
-    // Internal: stop-limit entry whose stop has been reached; it now works as a limit order.
+    // Stop already activated. A pure stop executes at the next open and a stop-limit works as a limit.
     _stopTriggered?: boolean;
     // Internal: bar on which this entry waits for the exits reached before it on the bar's path.
     _deferredPastExits?: number;

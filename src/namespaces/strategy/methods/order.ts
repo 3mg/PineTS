@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 LuxAlgo
 
-import { usesPercentSize, calculateOrderQty, parseDirection, sizingPrice, roundOrderLevel, brokerPrice, placeOrder, whenBlocks } from '../utils';
+import { entryLegs, usesPercentSize, calculateOrderQty, parseDirection, sizingPrice, roundOrderLevel, brokerPrice, placeOrder, whenBlocks } from '../utils';
 import { Order } from '../types';
 import { Series } from '../../../Series';
 import { parseArgsForPineParams } from '../../utils';
@@ -100,16 +100,6 @@ export function order(context: any) {
         // An order smaller than the symbol's minimum quantity is rejected.
         if (calculatedQty <= 0) return undefined;
 
-        // Determine order type from which price levels are set.
-        let orderType: 'market' | 'limit' | 'stop' | 'stop-limit' = 'market';
-        if (limitValue !== undefined && stopValue !== undefined) {
-            orderType = 'stop-limit';
-        } else if (limitValue !== undefined) {
-            orderType = 'limit';
-        } else if (stopValue !== undefined) {
-            orderType = 'stop';
-        }
-
         const currentTime = Series.from(context.data.openTime).get(0);
 
         const orderObj: Order = {
@@ -117,9 +107,7 @@ export function order(context: any) {
             id: idValue,
             direction: dir,
             qty: calculatedQty,
-            type: orderType,
-            limit: limitValue,
-            stop: stopValue,
+            ...entryLegs(stopValue, limitValue, currentPrice, dir),
             bar: context.idx,
             time: currentTime,
             status: 'pending',
