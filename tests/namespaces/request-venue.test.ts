@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
+import { isChartTicker } from '../../src/tickerModifier';
 import { PineTS } from '../../src/PineTS.class';
 
 const start = Date.UTC(2025, 0, 2);
@@ -29,6 +30,14 @@ function market() {
 }
 
 describe('exchange-qualified secondary series (LuxAlgo/PineTS#511)', () => {
+    it('compares the complete metadata ticker on bare charts and preserves the chart type', () => {
+        expect(isChartTicker('NYSE:XYZ', 'XYZ', 'NYSE:XYZ')).toBe(true);
+        expect(isChartTicker('NASDAQ:XYZ', 'XYZ', 'NYSE:XYZ')).toBe(false);
+        expect(isChartTicker('NYSE:XYZ;heikinashi', 'XYZ', 'NYSE:XYZ')).toBe(false);
+        expect(isChartTicker('NYSE:XYZ', 'XYZ;heikinashi', 'NYSE:XYZ')).toBe(false);
+        expect(isChartTicker('XYZ;standard', 'NYSE:XYZ')).toBe(true);
+    });
+
     it('preserves qualified, chart and bare symbols at equal resolution', async () => {
         const { source, requests } = market();
         const result = await new PineTS(source as any, 'A:XYZ', '5', 3).run(`//@version=6
