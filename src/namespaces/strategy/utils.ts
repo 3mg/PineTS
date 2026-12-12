@@ -280,7 +280,12 @@ export function calculateOrderQty(context: any, specifiedQty: number | undefined
  * never the signal bar's earlier high or low. Do not apply this to exit brackets.
  */
 export function entryLegs(stop: number | undefined, limit: number | undefined, close: number, dir: number) {
-    if (stop !== undefined && (dir === 1 ? close > stop : close < stop)) stop = undefined;
+    if (stop !== undefined && (dir === 1 ? close > stop : close < stop)) {
+        // A pure stop still ranks alongside other conditional orders at the open.
+        // Converting it into a newly placed market order would also change margin priority.
+        if (limit === undefined) return { type: 'stop' as const, stop, _stopTriggered: true };
+        return { type: 'limit' as const, limit };
+    }
     const type: Order['type'] = stop === undefined
         ? (limit === undefined ? 'market' : 'limit')
         : (limit === undefined ? 'stop' : 'stop-limit');
@@ -682,6 +687,7 @@ export function processStrategyOrders(context: any, deferredOnly = false): void 
     const entryPath = barPath(openPrice, highPrice, lowPrice, closePrice);
     const fillAt = (o: Order): number => {
         if ((o.category ?? 'entry') === 'exit' || o.status !== 'pending' || o.bar >= context.idx || o.type === 'market') return 0;
+        if (o.type === 'stop' && o._stopTriggered) return 0;
         const dir = parseDirection(o.direction);
         const level = o.type === 'limit' ? o.limit : o.stop;
         if (level === undefined) return 0;
@@ -761,7 +767,10 @@ export function processStrategyOrders(context: any, deferredOnly = false): void 
             case 'stop':
                 // Stop orders fill when price crosses the stop level, at the open when the bar
                 // opens beyond it (TradingView: all 120 gapped stop entries on AAPL / ES).
-                if (order.stop !== undefined) {
+                if (order._stopTriggered) {
+                    shouldFill = true;
+                    fillPrice = openPrice;
+                } else if (order.stop !== undefined) {
                     const direction = parseDirection(order.direction);
                     if (direction === 1 && highPrice >= order.stop) {
                         // Long stop order - buy when price rises to stop

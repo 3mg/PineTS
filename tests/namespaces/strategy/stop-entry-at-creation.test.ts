@@ -263,3 +263,15 @@ if bar_index == 2
         expect(open(s)).toEqual([['O', 105, 2]]);
     });
 });
+
+// A stop already crossed at submission still participates in the opening
+// stop queue. In particular it must not jump ahead of a nearer stop in an OCA group.
+it('preserves same-open stop priority instead of promoting a distant stop to a market order', async () => {
+    const s = await run(
+        `if bar_index == 0
+    strategy.entry("near", strategy.long, stop=100, oca_name="pair", oca_type=strategy.oca.cancel)
+    strategy.entry("far", strategy.short, stop=110, oca_name="pair", oca_type=strategy.oca.cancel)`,
+        [[100, 101, 99, 100], [100, 101, 99, 100]],
+    );
+    expect(open(s)).toEqual([['near', 100, 1]]);
+});
