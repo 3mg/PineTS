@@ -364,7 +364,9 @@ export function security(context: any) {
         // Handle gaps for HTF (Higher Timeframe) - First call
         if (!isLTF && _gaps) {
             context.cache[gapCacheKey] = secContextIdx;
-            return NaN;
+            // A secondary close inside the first historical chart bar is a new observation.
+            // An earlier session's value (including a close exactly at this open) is stale.
+            if (_lookahead || isRealtime || secContext.data.closeTime.data[secContextIdx] <= myOpenTime) return NaN;
         }
 
         // Wrap tuples in 2D array to match $.precision() convention
