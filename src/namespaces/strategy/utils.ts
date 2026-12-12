@@ -274,6 +274,20 @@ export function calculateOrderQty(context: any, specifiedQty: number | undefined
 }
 
 /**
+ * An entry stop on the better side of the placement close has already triggered.
+ * Keep the resulting order in the normal pending queue: it is not a fill on the
+ * signal bar. For a stop-limit only the limit remains. Use tick-rounded levels,
+ * never the signal bar's earlier high or low. Do not apply this to exit brackets.
+ */
+export function entryLegs(stop: number | undefined, limit: number | undefined, close: number, dir: number) {
+    if (stop !== undefined && (dir === 1 ? close > stop : close < stop)) stop = undefined;
+    const type: Order['type'] = stop === undefined
+        ? (limit === undefined ? 'market' : 'limit')
+        : (limit === undefined ? 'stop' : 'stop-limit');
+    return { type, stop, limit };
+}
+
+/**
  * The price cash / percent-of-equity sizing uses: the stop price of a stop or stop-limit order,
  * the limit price of a limit order, else `fallback` (the signal bar's close). An na leg is absent.
  * `dir` is the order's side (1 buy, -1 sell).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 LuxAlgo
 
-import { usesPercentSize, calculateOrderQty, parseDirection, wouldExceedPyramiding, roundOrderLevel, sizingPrice, isMarketCloseOrder, partialCloseQty, brokerPrice, placeOrder, whenBlocks } from '../utils';
+import { entryLegs, usesPercentSize, calculateOrderQty, parseDirection, wouldExceedPyramiding, roundOrderLevel, sizingPrice, isMarketCloseOrder, partialCloseQty, brokerPrice, placeOrder, whenBlocks } from '../utils';
 import { Order } from '../types';
 import { Series } from '../../../Series';
 import { parseArgsForPineParams } from '../../utils';
@@ -118,16 +118,6 @@ export function entry(context: any) {
         // position AND opens the new direction with the requested size.
         const currentPrice = brokerPrice(context, Series.from(context.data.close).get(0));
 
-        // Determine order type from limit/stop presence
-        let orderType: 'market' | 'limit' | 'stop' | 'stop-limit' = 'market';
-        if (limitValue !== undefined && stopValue !== undefined) {
-            orderType = 'stop-limit';
-        } else if (limitValue !== undefined) {
-            orderType = 'limit';
-        } else if (stopValue !== undefined) {
-            orderType = 'stop';
-        }
-
         // Limit / stop levels go on the mintick grid by the order's side (see roundOrderLevel).
         const mintick = context.pine?.syminfo?.mintick ?? 0;
         const limitValueRounded = limitValue !== undefined ? roundOrderLevel(limitValue, dir, 'limit', mintick) : undefined;
@@ -147,9 +137,7 @@ export function entry(context: any) {
             id: idValue,
             direction: dir,
             qty: totalQty,
-            type: orderType,
-            limit: limitValueRounded,
-            stop: stopValueRounded,
+            ...entryLegs(stopValueRounded, limitValueRounded, currentPrice, dir),
             bar: context.idx,
             time: currentTime,
             status: 'pending',
