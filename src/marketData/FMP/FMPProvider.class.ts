@@ -233,6 +233,15 @@ export class FMPProvider extends BaseProvider<FMPProviderConfig> {
         return new Set(['1', '5', '15', '30', '60', '240', 'D']);
     }
 
+    private async resolveVenue(tickerId: string, options?: ProviderRequestOptions): Promise<string> {
+        const separator = tickerId.indexOf(':');
+        if (separator < 0) return tickerId;
+        const symbol = tickerId.slice(separator + 1);
+        const listing = await this._fetchProfile(symbol, options);
+        if (listing?.exchange !== tickerId.slice(0, separator)) throw new Error('Unsupported FMP venue: ' + tickerId);
+        return symbol;
+    }
+
     protected async _getMarketDataNative(
         tickerId: string,
         timeframe: string,
@@ -242,6 +251,7 @@ export class FMPProvider extends BaseProvider<FMPProviderConfig> {
         options?: ProviderRequestOptions,
     ): Promise<Kline[]> {
         this.ensureConfigured();
+        tickerId = await this.resolveVenue(tickerId, options);
 
         try {
             const tfKey = timeframe.toUpperCase();
@@ -412,7 +422,7 @@ export class FMPProvider extends BaseProvider<FMPProviderConfig> {
 
     async getSymbolInfo(tickerId: string, options?: ProviderRequestOptions): Promise<ISymbolInfo> {
         this.ensureConfigured();
-        tickerId = stripTickerModifier(tickerId); // chart-type modifiers never reach the venue API
+        tickerId = await this.resolveVenue(stripTickerModifier(tickerId), options);
 
         // Return cached symbolInfo if available
         if (this._symbolInfoCache.has(tickerId)) {

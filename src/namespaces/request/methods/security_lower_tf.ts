@@ -3,7 +3,7 @@
 import { PineTS } from '../../../PineTS.class';
 import { Series } from '../../../Series';
 import { formatTimeframe, parseTimeframe, timeframeSeconds } from '../../../timeframe';
-import { plainTickerId } from '../../../tickerModifier';
+import { isChartTicker, plainTickerId } from '../../../tickerModifier';
 import { runSecondary } from '../utils/runSecondary';
 import { PineArrayObject, PineArrayType } from '../../array/PineArrayObject';
 import { PineTypeObject } from '../../PineTypeObject';
@@ -298,8 +298,7 @@ export function security_lower_tf(context: any) {
         // strip it at their boundary).
         // An encoded tickerid (ticker.new / ticker.modify with a session or adjustment) is requested
         // as its symbol.
-        const resolvedSymbol = plainTickerId(rawSymbol === '' ? context.tickerId : rawSymbol);
-        const _symbol = typeof resolvedSymbol === 'string' && resolvedSymbol.includes(':') ? resolvedSymbol.split(':')[1] : resolvedSymbol;
+        const _symbol = plainTickerId(rawSymbol === '' ? context.tickerId : rawSymbol);
         const rawTimeframe = timeframeSlot instanceof Series ? timeframeSlot.get(0) : timeframeSlot;
         // Empty string "" means "use chart's timeframe" (Pine Script spec)
         const _timeframe = rawTimeframe === '' ? context.timeframe : (typeof rawTimeframe === 'string' ? rawTimeframe : String(rawTimeframe ?? ''));
@@ -340,7 +339,7 @@ export function security_lower_tf(context: any) {
             throw new Error(`Timeframe ${_timeframe} is not lower than or equal to chart timeframe ${context.timeframe}`);
         }
 
-        if (formatTimeframe(reqTimeframe) === formatTimeframe(ctxTimeframe)) {
+        if (formatTimeframe(reqTimeframe) === formatTimeframe(ctxTimeframe) && isChartTicker(_symbol, context.tickerId, context.pine?.syminfo?.tickerid)) {
             if (Array.isArray(_expression)) {
                 // Tuple: each element becomes a 1-element PineArrayObject
                 const arrays = _expression.map((v: any) =>

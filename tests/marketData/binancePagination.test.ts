@@ -55,6 +55,17 @@ describe('BinanceProvider date-range pagination', () => {
         listedAt = 0;
     });
 
+    it('accepts Binance-qualified requests and rejects foreign venues before contacting Binance', async () => {
+        const provider = new BinanceProvider();
+        const original = await provider.getMarketData('BTCUSDT', '60', 2);
+        expect(original).toHaveLength(2);
+        expect(await provider.getMarketData('BINANCE:BTCUSDT', '60', 2)).toEqual(original);
+        const calls = vi.mocked(fetch).mock.calls.length;
+        await expect(provider.getMarketData('OKX:BTCUSDT', '60', 2)).rejects.toThrow(/venue/);
+        await expect(provider.getSymbolInfo('OKX:BTCUSDT')).rejects.toThrow(/venue/);
+        expect(vi.mocked(fetch)).toHaveBeenCalledTimes(calls);
+    });
+
     it('returns the candles of a range that starts more than 1000 candles before the listing', async () => {
         listedAt = Date.UTC(2024, 0, 10);
         const data = await new BinanceProvider().getMarketData('BTCUSDT', 'D', undefined, Date.UTC(2020, 0, 1), Date.UTC(2024, 2, 1) - 1);

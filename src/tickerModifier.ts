@@ -90,3 +90,16 @@ export function withTickerModifier(tickerId: string, modifier: string): string {
     const base = current ? tickerId.slice(0, tickerId.lastIndexOf(';')) : tickerId;
     return `${base};${modifier}`;
 }
+
+/** Qualified tickers can share their local name. A bare reference to the chart symbol keeps its chart context. */
+export function isChartTicker(requested: string, chart: string, chartInfoId?: string): boolean {
+    if (!requested) return true;
+    const req = splitTickerModifier(requested);
+    const view = splitTickerModifier(chart);
+    const modifier = (value: string | null) => value === 'standard' ? null : value;
+    if (modifier(req.modifier) !== modifier(view.modifier)) return false;
+    if (req.symbol === view.symbol) return true;
+    if (!req.symbol?.includes(':')) return req.symbol === view.symbol?.split(':').pop();
+    // A host may open a chart by its local symbol and supply the actual venue as metadata.
+    return !view.symbol?.includes(':') && !!chartInfoId && req.symbol === splitTickerModifier(chartInfoId).symbol;
+}
