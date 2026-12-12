@@ -220,6 +220,15 @@ export class AlpacaProvider extends BaseProvider<AlpacaProviderConfig> {
         return new Set(['1', '3', '5', '15', '30', '45', '60', '120', '180', '240', 'D', 'W', 'M']);
     }
 
+    private async resolveVenue(tickerId: string, options?: ProviderRequestOptions): Promise<string> {
+        const separator = tickerId.indexOf(':');
+        if (separator < 0) return tickerId;
+        const symbol = tickerId.slice(separator + 1);
+        const listing = await this._fetchAsset(symbol, options);
+        if (listing?.exchange !== tickerId.slice(0, separator)) throw new Error('Unsupported Alpaca venue: ' + tickerId);
+        return symbol;
+    }
+
     protected async _getMarketDataNative(
         tickerId: string,
         timeframe: string,
@@ -229,6 +238,7 @@ export class AlpacaProvider extends BaseProvider<AlpacaProviderConfig> {
         options?: ProviderRequestOptions,
     ): Promise<Kline[]> {
         this.ensureConfigured();
+        tickerId = await this.resolveVenue(tickerId, options);
 
         try {
             const alpacaTf = this._resolveTimeframe(timeframe);
@@ -356,7 +366,7 @@ export class AlpacaProvider extends BaseProvider<AlpacaProviderConfig> {
 
     async getSymbolInfo(tickerId: string, options?: ProviderRequestOptions): Promise<ISymbolInfo> {
         this.ensureConfigured();
-        tickerId = stripTickerModifier(tickerId); // chart-type modifiers never reach the venue API
+        tickerId = await this.resolveVenue(stripTickerModifier(tickerId), options);
 
         try {
             const asset = await this._fetchAsset(tickerId, options);
