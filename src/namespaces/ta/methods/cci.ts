@@ -23,15 +23,23 @@ export function cci(context: any) {
             return NaN;
         }
 
-        // Calculate SMA (mean)
-        const sma = mean.sum / length;
+        // CCI is translation invariant. Center before averaging so a small
+        // residual does not disappear when added to a large price level.
+        // Keep the non-na mean and the original bar window distinct.
+        const anchor = mean.at(0);
+        chargeTaWork(context, length, 'ta.cci');
+        let centeredSum = 0;
+        for (let i = 0; i < length; i++) {
+            centeredSum += mean.at(i) - anchor;
+        }
+        const centeredMean = centeredSum / length;
 
         // Calculate Mean Deviation
         const values = bars.h.view(length);
         chargeTaWork(context, length, 'ta.cci');
         let sumAbsoluteDeviations = 0;
         for (let i = 0; i < length; i++) {
-            sumAbsoluteDeviations += Math.abs(values[length - 1 - i] - sma);
+            sumAbsoluteDeviations += Math.abs(values[length - 1 - i] - anchor - centeredMean);
         }
         const meanDeviation = sumAbsoluteDeviations / length;
 
@@ -41,7 +49,7 @@ export function cci(context: any) {
         }
 
         // Calculate CCI
-        const cci = (currentValue - sma) / (0.015 * meanDeviation);
+        const cci = (currentValue - anchor - centeredMean) / (0.015 * meanDeviation);
 
         return context.precision(cci);
     };
